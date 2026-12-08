@@ -1,3 +1,6 @@
 node_modules
-coverage
+frontend/coverage
 dist
+.env
+.idea
+.src/DS_Store
