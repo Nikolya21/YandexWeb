@@ -73,6 +73,9 @@ func main() {
 		r.Group(func(r chi.Router) {
 			r.Use(authmw.AuthRequired(cfg.JWTSecret))
 
+			r.Get("/profile", authHandler.GetProfile)
+			r.Patch("/profile", authHandler.UpdateProfile)
+
 			r.Post("/subjects", subjectHandler.Create)
 			r.Patch("/subjects/{id}", subjectHandler.Update)
 			r.Delete("/subjects/{id}", subjectHandler.Delete)

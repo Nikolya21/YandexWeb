@@ -5,6 +5,8 @@ import { FolderCard } from '../components/FolderCard.tsx';
 import { subjectsApi, SubjectFolder } from '../api/subjectsApi.ts';
 import { getCurrentUser, logoutUser } from '../authPage/mainAuthStorage.ts';
 import './css/catalogPage.css';
+import { OnboardingModal } from '../components/OnboardingModal';
+
 
 const DEFAULT_FACULTIES = [
   'ВШПИ',
@@ -124,6 +126,12 @@ export const CatalogPage: React.FC = () => {
 
   return (
       <div className="app-layout">
+        {currentUser && (!currentUser.course || !currentUser.faculty) && (
+            <OnboardingModal
+                user={currentUser}
+                onComplete={(updatedUser) => setCurrentUser(updatedUser)}
+            />
+        )}
         <Sidebar
             currentUser={currentUser}
             onLogout={handleLogout}

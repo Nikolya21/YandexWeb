@@ -22,8 +22,8 @@ export const RegisterPage: React.FC = () => {
             setError('Имя должно содержать минимум 2 символа');
             return;
         }
-        if (!trimmedEmail.includes('@')) {
-            setError('Введите корректный адрес электронной почты');
+        if (!trimmedEmail.toLowerCase().endsWith('@phystech.edu')) {
+            setError('Используйте физтеховскую почту (@phystech.edu)');
             return;
         }
         if (password.length < 6) {

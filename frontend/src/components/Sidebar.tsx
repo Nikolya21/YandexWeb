@@ -1,17 +1,14 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { requestTelegramLink } from '../authPage/mainAuthStorage';
+import { requestTelegramLink, StoredAccount } from '../authPage/mainAuthStorage';
 
-export interface CurrentUser {
-    username: string;
-    email: string;
-}
+export type CurrentUser = StoredAccount;
 
 interface SidebarProps {
     currentUser: CurrentUser | null;
     onLogout: () => void;
     onResetNavigation?: () => void;
-    activeMenu?: 'catalog' | 'subject';
+    activeMenu?: 'catalog' | 'subject' | 'profile';
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -34,6 +31,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }
     };
 
+    const avatarLetter = currentUser?.username?.trim()?.[0]?.toUpperCase() || 'Ф';
+
     return (
         <aside className="sidebar">
             <div className="sidebar-header">
@@ -51,7 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <span>🏛️</span> Все факультеты
                     </button>
                 ) : (
-                    <Link to="/" className="nav-item">
+                    <Link to="/" className={`nav-item ${activeMenu === 'catalog' ? 'active' : ''}`}>
                         <span>🏛️</span> Все факультеты
                     </Link>
                 )}
@@ -64,15 +63,58 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="sidebar-footer">
                 {currentUser ? (
                     <div className="user-box">
-                        <div className="user-name">{currentUser.username}</div>
-                        <div className="user-email">{currentUser.email}</div>
+                        {/* Кликабельный кружок аватарки + переход в профиль */}
+                        <Link
+                            to="/profile"
+                            title="Открыть личный профиль"
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '10px',
+                                textDecoration: 'none',
+                                color: 'inherit',
+                                padding: '6px',
+                                borderRadius: '10px',
+                                backgroundColor: activeMenu === 'profile' ? '#e7f2d6' : 'transparent',
+                                marginBottom: '6px',
+                            }}
+                        >
+                            <div
+                                style={{
+                                    width: '40px',
+                                    height: '40px',
+                                    borderRadius: '50%',
+                                    backgroundColor: '#7ca832',
+                                    color: '#ffffff',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontWeight: 700,
+                                    fontSize: '17px',
+                                    flexShrink: 0,
+                                    boxShadow: '0 2px 6px rgba(124, 168, 50, 0.35)',
+                                }}
+                            >
+                                {avatarLetter}
+                            </div>
+                            <div style={{ overflow: 'hidden' }}>
+                                <div className="user-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                    {currentUser.username}
+                                </div>
+                                <div className="user-email" style={{ fontSize: '11px' }}>
+                                    {currentUser.faculty && currentUser.course
+                                        ? `${currentUser.faculty} · ${currentUser.course} курс`
+                                        : currentUser.email}
+                                </div>
+                            </div>
+                        </Link>
 
                         <button
                             type="button"
                             onClick={handleLinkTelegram}
                             disabled={isLinkingTg}
                             className="btn-login-link"
-                            style={{ width: '100%', marginTop: '8px', marginBottom: '6px', cursor: 'pointer' }}
+                            style={{ width: '100%', marginTop: '4px', marginBottom: '6px', cursor: 'pointer' }}
                         >
                             {isLinkingTg ? 'Генерация ссылки...' : '✈️ Привязать Telegram'}
                         </button>

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -41,11 +42,17 @@ func formatBytes(bytes int64) string {
 	return fmt.Sprintf("%.1f МБ", float64(bytes)/(1024*1024))
 }
 
+func decodeFileName(raw string) string {
+	if decoded, err := url.QueryUnescape(raw); err == nil && decoded != "" {
+		return decoded
+	}
+	return raw
+}
+
 // GET /api/materials — получить все материалы и ID лайкнутых текущим пользователем
 func (h *MaterialHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 	ctx := context.Background()
 
-	// Пытаемся достать userID из токена (если пользователь авторизован)
 	var currentUserID int
 	authHeader := r.Header.Get("Authorization")
 	if strings.HasPrefix(authHeader, "Bearer ") {
@@ -80,12 +87,12 @@ func (h *MaterialHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 			utils.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка чтения материалов"})
 			return
 		}
+		m.FileName = decodeFileName(m.FileName)
 		m.CreatedAt = createdAt.Format(time.RFC3339)
 		m.DownloadURL = fmt.Sprintf("/api/materials/%s/download", m.ID)
 		m.Typos = make([]models.FeedbackEntry, 0)
 		m.Reports = make([]models.FeedbackEntry, 0)
 
-		// Загружаем опечатки и жалобы для материала
 		fbRows, err := h.DB.Query(ctx, `SELECT id, author_name, type, text, created_at FROM material_feedback WHERE material_id = $1 ORDER BY created_at DESC`, m.ID)
 		if err == nil {
 			for fbRows.Next() {
@@ -132,7 +139,6 @@ func (h *MaterialHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(int)
 	ctx := context.Background()
 
-	// Лимит загрузки 50 МБ
 	if err := r.ParseMultipartForm(50 << 20); err != nil {
 		utils.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Файл слишком большой или неверный формат формы"})
 		return
@@ -144,7 +150,6 @@ func (h *MaterialHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Проверяем, что папка существует и текущий пользователь является её автором
 	var folderAuthorID int
 	err := h.DB.QueryRow(ctx, `SELECT author_id FROM subjects WHERE id = $1`, subjectID).Scan(&folderAuthorID)
 	if err != nil {
@@ -163,12 +168,14 @@ func (h *MaterialHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	ext := strings.TrimPrefix(strings.ToUpper(filepath.Ext(header.Filename)), ".")
+	cleanFileName := decodeFileName(header.Filename)
+
+	ext := strings.TrimPrefix(strings.ToUpper(filepath.Ext(cleanFileName)), ".")
 	if ext == "" {
 		ext = "FILE"
 	}
 
-	objectKey := fmt.Sprintf("%s/%d_%s", subjectID, time.Now().UnixNano(), header.Filename)
+	objectKey := fmt.Sprintf("%s/%d_%s", subjectID, time.Now().UnixNano(), cleanFileName)
 	contentType := header.Header.Get("Content-Type")
 	if contentType == "" {
 		contentType = "application/octet-stream"
@@ -190,7 +197,7 @@ func (h *MaterialHandler) Upload(w http.ResponseWriter, r *http.Request) {
 		SELECT i.id, i.subject_id, u.username, u.email, i.file_name, i.file_size, i.file_extension, i.created_at
 		FROM inserted i
 		JOIN users u ON i.author_id = u.id
-	`, subjectID, userID, header.Filename, formatBytes(header.Size), ext, objectKey).Scan(
+	`, subjectID, userID, cleanFileName, formatBytes(header.Size), ext, objectKey).Scan(
 		&resp.ID, &resp.SubjectID, &resp.AuthorName, &resp.AuthorEmail, &resp.FileName, &resp.FileSize, &resp.FileExtension, &createdAt,
 	)
 
@@ -227,7 +234,8 @@ func (h *MaterialHandler) Download(w http.ResponseWriter, r *http.Request) {
 	}
 	defer obj.Close()
 
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, fileName))
+	cleanFileName := decodeFileName(fileName)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename*=UTF-8''%s`, url.PathEscape(cleanFileName)))
 	w.Header().Set("Content-Type", "application/octet-stream")
 	_, _ = io.Copy(w, obj)
 }
@@ -299,7 +307,6 @@ func (h *MaterialHandler) AddFeedback(w http.ResponseWriter, r *http.Request) {
 	`, materialID, fbType, req.Text).Scan(&isDuplicate)
 
 	if isDuplicate {
-		//log.Printf("[ERROR] SubjectHandler.Create: %v\n", err)
 		utils.WriteJSON(w, http.StatusConflict, map[string]string{"error": "Такое сообщение уже было отправлено ранее"})
 		return
 	}
@@ -319,7 +326,6 @@ func (h *MaterialHandler) AddFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Фоново отправляем пуш-уведомление в Telegram автору файла, если его аккаунт привязан
 	var authorChatID *int64
 	var fileName string
 	_ = h.DB.QueryRow(ctx, `
@@ -334,7 +340,7 @@ func (h *MaterialHandler) AddFeedback(w http.ResponseWriter, r *http.Request) {
 		if fbType == "report" {
 			label = "🚩 <b>Новая жалоба</b>"
 		}
-		msg := fmt.Sprintf("%s в файле <code>%s</code> от <b>%s</b>:\n«%s»", label, fileName, authorName, strings.TrimSpace(req.Text))
+		msg := fmt.Sprintf("%s в файле <code>%s</code> от <b>%s</b>:\n«%s»", label, decodeFileName(fileName), authorName, strings.TrimSpace(req.Text))
 		go utils.SendTelegramMessage(h.BotToken, *authorChatID, msg)
 	}
 

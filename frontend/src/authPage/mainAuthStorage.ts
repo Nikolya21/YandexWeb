@@ -4,6 +4,24 @@ export interface StoredAccount {
     id?: number;
     username: string;
     email: string;
+    course?: number | null;
+    faculty?: string;
+    bio?: string;
+}
+
+export interface ProfileReview {
+    id: string;
+    materialName: string;
+    type: 'typo' | 'report';
+    authorName: string;
+    text: string;
+    createdAt: string;
+}
+
+export interface ProfileData {
+    user: StoredAccount;
+    totalStars: number;
+    reviews: ProfileReview[];
 }
 
 const CURRENT_USER_KEY = 'campusnode_current_user';
@@ -18,6 +36,10 @@ export const getCurrentUser = (): StoredAccount | null => {
     }
 };
 
+export const saveCurrentUser = (user: StoredAccount): void => {
+    localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+};
+
 export const logoutUser = (): void => {
     clearAuthToken();
     localStorage.removeItem(CURRENT_USER_KEY);
@@ -29,7 +51,7 @@ export const registerOnServer = async (username: string, email: string, password
         body: JSON.stringify({ username, email, password }),
     });
     setAuthToken(data.token);
-    localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(data.user));
+    saveCurrentUser(data.user);
     return data.user;
 };
 
@@ -39,8 +61,26 @@ export const loginOnServer = async (email: string, password: string) => {
         body: JSON.stringify({ email, password }),
     });
     setAuthToken(data.token);
-    localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(data.user));
+    saveCurrentUser(data.user);
     return data.user;
+};
+
+export const getProfileFromServer = async (): Promise<ProfileData> => {
+    return apiFetch<ProfileData>('/profile');
+};
+
+export const updateProfileOnServer = async (payload: {
+    username?: string;
+    course?: number | null;
+    faculty?: string;
+    bio?: string;
+}): Promise<StoredAccount> => {
+    const updated = await apiFetch<StoredAccount>('/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+    });
+    saveCurrentUser(updated);
+    return updated;
 };
 
 export const requestTelegramLink = async (): Promise<string> => {

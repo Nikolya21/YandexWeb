@@ -6,10 +6,15 @@ CREATE TABLE users (
     username VARCHAR(100) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
+    course INT,
+    faculty VARCHAR(50),
+    bio TEXT DEFAULT '',
     telegram_chat_id BIGINT UNIQUE,
     telegram_link_code VARCHAR(64),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+
 
 -- 2. Папки предметов (замена campusnode_subjects)
 CREATE TABLE subjects (

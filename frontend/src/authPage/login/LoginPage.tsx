@@ -18,10 +18,11 @@ export const LoginPage: React.FC = () => {
 
         const trimmedEmail = email.trim();
 
-        if (!trimmedEmail.includes('@')) {
-            setError('Введите корректный адрес электронной почты');
+        if (!trimmedEmail.toLowerCase().endsWith('@phystech.edu')) {
+            setError('Используйте физтеховскую почту (@phystech.edu)');
             return;
         }
+
         if (!password) {
             setError('Введите пароль');
             return;

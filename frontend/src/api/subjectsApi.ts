@@ -19,6 +19,12 @@ export const subjectsApi = {
             body: JSON.stringify(dto),
         }),
 
+    update: (id: string, dto: { name?: string; goal?: string }) =>
+        apiFetch<SubjectFolder>(`/subjects/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify(dto),
+        }),
+
     delete: (id: string) =>
         apiFetch<{ deletedId: string }>(`/subjects/${id}`, {
             method: 'DELETE',
