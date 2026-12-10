@@ -49,7 +49,6 @@ func decodeFileName(raw string) string {
 	return raw
 }
 
-// GET /api/materials — получить все материалы и ID лайкнутых текущим пользователем
 func (h *MaterialHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 	ctx := context.Background()
 
@@ -134,7 +133,6 @@ func (h *MaterialHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// POST /api/materials — загрузить реальный файл в MinIO и сохранить в БД
 func (h *MaterialHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(int)
 	ctx := context.Background()
@@ -215,7 +213,6 @@ func (h *MaterialHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	utils.WriteJSON(w, http.StatusCreated, resp)
 }
 
-// GET /api/materials/{id}/download — скачать реальный файл из MinIO
 func (h *MaterialHandler) Download(w http.ResponseWriter, r *http.Request) {
 	materialID := chi.URLParam(r, "id")
 	ctx := context.Background()
@@ -240,7 +237,6 @@ func (h *MaterialHandler) Download(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, obj)
 }
 
-// POST /api/materials/{id}/star — поставить или снять лайк
 func (h *MaterialHandler) ToggleStar(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(int)
 	materialID := chi.URLParam(r, "id")
@@ -277,7 +273,6 @@ func (h *MaterialHandler) ToggleStar(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// POST /api/materials/{id}/feedback/{type} — добавить опечатку ('typo') или жалобу ('report')
 func (h *MaterialHandler) AddFeedback(w http.ResponseWriter, r *http.Request) {
 	materialID := chi.URLParam(r, "id")
 	fbType := chi.URLParam(r, "type")
@@ -348,7 +343,6 @@ func (h *MaterialHandler) AddFeedback(w http.ResponseWriter, r *http.Request) {
 	utils.WriteJSON(w, http.StatusCreated, entry)
 }
 
-// DELETE /api/materials/{id} — удалить файл из MinIO и БД (только автор)
 func (h *MaterialHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(int)
 	materialID := chi.URLParam(r, "id")

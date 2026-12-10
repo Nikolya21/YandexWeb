@@ -96,7 +96,6 @@ func TestFullBackendCRUDLifecycle(t *testing.T) {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE email = $1`, testEmail)
 	}()
 
-	// 1. POST /api/register
 	regBody := fmt.Sprintf(`{"username":"Тест Студент","email":"%s","password":"secretPassword"}`, testEmail)
 	req := httptest.NewRequest(http.MethodPost, "/api/register", bytes.NewBufferString(regBody))
 	rr := httptest.NewRecorder()
@@ -110,7 +109,6 @@ func TestFullBackendCRUDLifecycle(t *testing.T) {
 	_ = json.Unmarshal(rr.Body.Bytes(), &authResp)
 	token := authResp.Token
 
-	// 2. PATCH /api/profile (неверный факультет -> 400)
 	badProfile := `{"course":2,"faculty":"МГУ"}`
 	req = httptest.NewRequest(http.MethodPatch, "/api/profile", bytes.NewBufferString(badProfile))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -120,7 +118,6 @@ func TestFullBackendCRUDLifecycle(t *testing.T) {
 		t.Errorf("ожидался 400 для неверного факультета, получен %d", rr.Code)
 	}
 
-	// 3. PATCH /api/profile (валидные курс и факультет + новое имя -> 200)
 	goodProfile := `{"username":"Обновлённый Студент","course":2,"faculty":"ВШПИ","bio":"Люблю алгоритмы"}`
 	req = httptest.NewRequest(http.MethodPatch, "/api/profile", bytes.NewBufferString(goodProfile))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -130,7 +127,6 @@ func TestFullBackendCRUDLifecycle(t *testing.T) {
 		t.Fatalf("ожидался 200 при обновлении профиля, получен %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// 4. POST /api/subjects (чужой курс -> 403 Forbidden)
 	wrongSubj := `{"faculty":"ФПМИ","course":"4 курс","name":"Матан","goal":"Экзамен"}`
 	req = httptest.NewRequest(http.MethodPost, "/api/subjects", bytes.NewBufferString(wrongSubj))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -140,7 +136,6 @@ func TestFullBackendCRUDLifecycle(t *testing.T) {
 		t.Errorf("ожидался 403 при попытке создать папку на чужом курсе, получен %d", rr.Code)
 	}
 
-	// 5. POST /api/subjects (свой факультет ВШПИ и 2 курс -> 201 Created)
 	okSubj := `{"faculty":"ВШПИ","course":"2 курс","name":"Алгоритмы и структуры данных","goal":"Семинары"}`
 	req = httptest.NewRequest(http.MethodPost, "/api/subjects", bytes.NewBufferString(okSubj))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -153,7 +148,6 @@ func TestFullBackendCRUDLifecycle(t *testing.T) {
 	var createdSubj models.SubjectResponse
 	_ = json.Unmarshal(rr.Body.Bytes(), &createdSubj)
 
-	// 6. GET /api/leaderboard -> 200
 	req = httptest.NewRequest(http.MethodGet, "/api/leaderboard", nil)
 	rr = httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
@@ -161,7 +155,6 @@ func TestFullBackendCRUDLifecycle(t *testing.T) {
 		t.Errorf("ожидался 200 для таблицы лидеров, получен %d", rr.Code)
 	}
 
-	// 7. DELETE /api/subjects/{id} -> 200
 	req = httptest.NewRequest(http.MethodDelete, "/api/subjects/"+createdSubj.ID, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rr = httptest.NewRecorder()

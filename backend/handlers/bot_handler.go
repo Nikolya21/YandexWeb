@@ -38,7 +38,6 @@ func NewBotHandler(db *pgxpool.Pool, st *storage.FileStorage, botUsername, botSe
 	}
 }
 
-// Middleware для проверки секретного ключа от Python-бота
 func (h *BotHandler) BotAuthRequired(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Bot-Secret") != h.BotSecret {
@@ -49,7 +48,6 @@ func (h *BotHandler) BotAuthRequired(next http.Handler) http.Handler {
 	})
 }
 
-// POST /api/auth/telegram-link (вызывается с сайта по JWT)
 func (h *BotHandler) GenerateLinkCode(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(int)
 
@@ -70,7 +68,6 @@ func (h *BotHandler) GenerateLinkCode(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// POST /api/bot/link (вызывается Python-ботом при команде /start link_...)
 func (h *BotHandler) LinkAccount(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Code   string `json:"code"`
@@ -83,7 +80,6 @@ func (h *BotHandler) LinkAccount(w http.ResponseWriter, r *http.Request) {
 
 	ctx := context.Background()
 
-	// Освобождаем telegram_chat_id, если он ранее был привязан к другому тестовому аккаунту
 	_, _ = h.DB.Exec(ctx, `UPDATE users SET telegram_chat_id = NULL WHERE telegram_chat_id = $1`, req.ChatID)
 
 	var username string
@@ -102,7 +98,6 @@ func (h *BotHandler) LinkAccount(w http.ResponseWriter, r *http.Request) {
 	utils.WriteJSON(w, http.StatusOK, map[string]string{"username": username})
 }
 
-// GET /api/bot/users/{chatId}/subjects — получить папки студента для кнопок в боте
 func (h *BotHandler) GetUserSubjects(w http.ResponseWriter, r *http.Request) {
 	rawChatID := chi.URLParam(r, "chatId")
 	log.Printf("[GO DEBUG] GetUserSubjects вызван с rawChatID='%s'", rawChatID)
@@ -154,7 +149,6 @@ func (h *BotHandler) GetUserSubjects(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// POST /api/bot/upload — загрузка файла напрямую из Telegram-бота
 func (h *BotHandler) UploadFromBot(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(50 << 20); err != nil {
 		utils.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Ошибка обработки файла"})

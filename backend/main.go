@@ -33,7 +33,6 @@ func main() {
 	}
 	log.Println("Успешное подключение к PostgreSQL!")
 
-	// Инициализируем подключение к MinIO (автоматически создаст бакет, если его нет)
 	fileStorage, err := storage.NewFileStorage(
 		cfg.MinioEndpoint,
 		cfg.MinioAccessKey,
@@ -45,11 +44,9 @@ func main() {
 	}
 	log.Println("Успешное подключение к MinIO!")
 
-	// Инициализируем слой репозиториев (работа с PostgreSQL)
 	userRepo := repository.NewUserRepository(pool)
 	subjectRepo := repository.NewSubjectRepository(pool)
 
-	// Инициализируем слой HTTP-обработчиков (валидация и бизнес-логика)
 	authHandler := handlers.NewAuthHandler(userRepo, cfg.JWTSecret)
 	subjectHandler := handlers.NewSubjectHandler(subjectRepo)
 	materialHandler := handlers.NewMaterialHandler(pool, fileStorage, cfg.JWTSecret, cfg.TelegramBotToken)
@@ -65,7 +62,6 @@ func main() {
 		AllowCredentials: true,
 	}))
 
-	// Корневой health-check эндпоинт для проверки доступности сервера
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		utils.WriteJSON(w, http.StatusOK, map[string]string{
 			"status":  "ok",
@@ -76,7 +72,6 @@ func main() {
 	r.Handle("/metrics", promhttp.Handler())
 
 	r.Route("/api", func(r chi.Router) {
-		// Публичные маршруты
 		r.Post("/register", authHandler.Register)
 		r.Post("/login", authHandler.Login)
 		r.Get("/subjects", subjectHandler.GetAll)
@@ -85,7 +80,6 @@ func main() {
 		r.Post("/materials/{id}/feedback/{type}", materialHandler.AddFeedback)
 		r.Get("/leaderboard", authHandler.GetLeaderboard)
 
-		// Защищенные маршруты (требуют JWT-токен)
 		r.Group(func(r chi.Router) {
 			r.Use(authmw.AuthRequired(cfg.JWTSecret))
 
@@ -103,7 +97,6 @@ func main() {
 			r.Post("/auth/telegram-link", botHandler.GenerateLinkCode)
 		})
 
-		// Внутренние маршруты для Python-бота
 		r.Route("/bot", func(r chi.Router) {
 			r.Use(botHandler.BotAuthRequired)
 			r.Post("/link", botHandler.LinkAccount)
