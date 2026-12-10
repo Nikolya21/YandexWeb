@@ -3,4 +3,5 @@ frontend/coverage
 dist
 .env
 .idea
-.src/DS_Store
+.DS_Store
+frontend/test-results/visual-/
