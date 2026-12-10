@@ -10,6 +10,7 @@ import (
 	authmw "yandexWeb/middleware"
 	"yandexWeb/repository"
 	"yandexWeb/storage"
+	"yandexWeb/utils"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -63,6 +64,14 @@ func main() {
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
 		AllowCredentials: true,
 	}))
+
+	// Корневой health-check эндпоинт для проверки доступности сервера
+	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		utils.WriteJSON(w, http.StatusOK, map[string]string{
+			"status":  "ok",
+			"service": "CampusNode API",
+		})
+	})
 
 	r.Handle("/metrics", promhttp.Handler())
 
