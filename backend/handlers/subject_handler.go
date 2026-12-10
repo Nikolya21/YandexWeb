@@ -3,49 +3,32 @@ package handlers
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"yandexWeb/middleware"
 	"yandexWeb/models"
+	"yandexWeb/repository"
 	"yandexWeb/utils"
 
-	"github.com/go-chi/chi"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/go-chi/chi/v5"
 )
 
 type SubjectHandler struct {
-	DB *pgxpool.Pool
+	Repo *repository.SubjectRepository
 }
 
-func NewSubjectHandler(db *pgxpool.Pool) *SubjectHandler {
-	return &SubjectHandler{DB: db}
+func NewSubjectHandler(repo *repository.SubjectRepository) *SubjectHandler {
+	return &SubjectHandler{Repo: repo}
 }
 
 func (h *SubjectHandler) GetAll(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.DB.Query(context.Background(), `
-		SELECT s.id::text, s.faculty, s.course, s.name, s.goal, u.username, u.email
-		FROM subjects s
-		JOIN users u ON s.author_id = u.id
-		ORDER BY s.created_at DESC
-	`)
+	subjects, err := h.Repo.GetAll(context.Background())
 	if err != nil {
 		utils.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка загрузки предметов"})
 		return
 	}
-	defer rows.Close()
-
-	subjects := make([]models.SubjectResponse, 0)
-	for rows.Next() {
-		var item models.SubjectResponse
-		if err := rows.Scan(&item.ID, &item.Faculty, &item.Course, &item.Name, &item.Goal, &item.AuthorName, &item.AuthorEmail); err != nil {
-			utils.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка чтения данных из БД"})
-			return
-		}
-		subjects = append(subjects, item)
-	}
-	log.Println("Ошибка Create subject:", err)
 	utils.WriteJSON(w, http.StatusOK, subjects)
 }
 
@@ -68,30 +51,35 @@ func (h *SubjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var resp models.SubjectResponse
-	err := h.DB.QueryRow(context.Background(), `
-		WITH inserted AS (
-			INSERT INTO subjects (faculty, course, name, goal, author_id)
-			VALUES ($1, $2, $3, $4, $5)
-			RETURNING id, faculty, course, name, goal, author_id
-		)
-		SELECT i.id::text, i.faculty, i.course, i.name, i.goal, u.username, u.email
-		FROM inserted i
-		JOIN users u ON i.author_id = u.id
-	`, req.Faculty, req.Course, req.Name, req.Goal, userID).Scan(
-		&resp.ID, &resp.Faculty, &resp.Course, &resp.Name, &resp.Goal, &resp.AuthorName, &resp.AuthorEmail,
-	)
+	ctx := context.Background()
+	userFaculty, userCourse, err := h.Repo.GetUserStudyInfo(ctx, userID)
+	if err != nil {
+		utils.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "Пользователь не найден"})
+		return
+	}
+	if userFaculty == nil || userCourse == nil || *userFaculty == "" {
+		utils.WriteJSON(w, http.StatusForbidden, map[string]string{"error": "Сначала укажите свой факультет и курс в профиле"})
+		return
+	}
 
+	expectedCourseStr := fmt.Sprintf("%d курс", *userCourse)
+	if !strings.EqualFold(*userFaculty, req.Faculty) || expectedCourseStr != req.Course {
+		utils.WriteJSON(w, http.StatusForbidden, map[string]string{
+			"error": fmt.Sprintf("Вы можете создавать материалы только для своего факультета (%s) и курса (%s)", *userFaculty, expectedCourseStr),
+		})
+		return
+	}
+
+	resp, err := h.Repo.Create(ctx, req.Faculty, req.Course, req.Name, req.Goal, userID)
 	if err != nil {
 		if strings.Contains(err.Error(), "unique") {
-			log.Printf("[ERROR] SubjectHandler.Create: %v\n", err)
 			utils.WriteJSON(w, http.StatusConflict, map[string]string{"error": "Папка «" + req.Name + "» уже существует на этом курсе"})
 			return
 		}
 		utils.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка при создании предмета"})
 		return
 	}
-	log.Println("Ошибка Create subject:", err)
+
 	utils.WriteJSON(w, http.StatusCreated, resp)
 }
 
@@ -105,17 +93,10 @@ func (h *SubjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req.Name = strings.TrimSpace(req.Name)
-	req.Goal = strings.TrimSpace(req.Goal)
-	if req.Name == "" && req.Goal == "" {
-		utils.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "Укажите новое название или цель"})
-		return
-	}
-
-	var authorID int
-	err := h.DB.QueryRow(context.Background(), `SELECT author_id FROM subjects WHERE id = $1`, subjectID).Scan(&authorID)
+	ctx := context.Background()
+	authorID, err := h.Repo.GetAuthorID(ctx, subjectID)
 	if err != nil {
-		utils.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Папка предмета не найдена"})
+		utils.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Предмет не найден"})
 		return
 	}
 	if authorID != userID {
@@ -123,29 +104,8 @@ func (h *SubjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var resp models.SubjectResponse
-	err = h.DB.QueryRow(context.Background(), `
-		WITH updated AS (
-			UPDATE subjects
-			SET name = COALESCE(NULLIF($1, ''), name),
-			    goal = COALESCE(NULLIF($2, ''), goal)
-			WHERE id = $3
-			RETURNING id, faculty, course, name, goal, author_id
-		)
-		SELECT up.id::text, up.faculty, up.course, up.name, up.goal, u.username, u.email
-		FROM updated up
-		JOIN users u ON up.author_id = u.id
-	`, req.Name, req.Goal, subjectID).Scan(
-		&resp.ID, &resp.Faculty, &resp.Course, &resp.Name, &resp.Goal, &resp.AuthorName, &resp.AuthorEmail,
-	)
-
+	resp, err := h.Repo.Update(ctx, subjectID, strings.TrimSpace(req.Name), strings.TrimSpace(req.Goal))
 	if err != nil {
-		if strings.Contains(err.Error(), "unique") {
-			log.Printf("[ERROR] SubjectHandler.Create: %v\n", err)
-			utils.WriteJSON(w, http.StatusConflict, map[string]string{"error": "Предмет с таким названием уже есть на этом курсе"})
-			return
-		}
-		log.Println("Ошибка Create subject:", err)
 		utils.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка обновления предмета"})
 		return
 	}
@@ -156,11 +116,11 @@ func (h *SubjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 func (h *SubjectHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(int)
 	subjectID := chi.URLParam(r, "id")
+	ctx := context.Background()
 
-	var authorID int
-	err := h.DB.QueryRow(context.Background(), `SELECT author_id FROM subjects WHERE id = $1`, subjectID).Scan(&authorID)
+	authorID, err := h.Repo.GetAuthorID(ctx, subjectID)
 	if err != nil {
-		utils.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Папка предмета не найдена"})
+		utils.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "Предмет не найден"})
 		return
 	}
 	if authorID != userID {
@@ -168,9 +128,8 @@ func (h *SubjectHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, err = h.DB.Exec(context.Background(), `DELETE FROM subjects WHERE id = $1`, subjectID)
-	if err != nil {
-		utils.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка при удалении предмета"})
+	if err := h.Repo.Delete(ctx, subjectID); err != nil {
+		utils.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "Ошибка удаления предмета"})
 		return
 	}
 

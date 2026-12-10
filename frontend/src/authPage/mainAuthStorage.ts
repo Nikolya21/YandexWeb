@@ -7,6 +7,7 @@ export interface StoredAccount {
     course?: number | null;
     faculty?: string;
     bio?: string;
+    telegramLinked?: boolean;
 }
 
 export interface ProfileReview {
@@ -21,6 +22,7 @@ export interface ProfileReview {
 export interface ProfileData {
     user: StoredAccount;
     totalStars: number;
+    rank: number;
     reviews: ProfileReview[];
 }
 
@@ -86,4 +88,17 @@ export const updateProfileOnServer = async (payload: {
 export const requestTelegramLink = async (): Promise<string> => {
     const data = await apiFetch<{ url: string }>('/auth/telegram-link', { method: 'POST' });
     return data.url;
+};
+
+export interface LeaderboardEntry {
+    rank: number;
+    userId: number;
+    username: string;
+    faculty: string;
+    course?: number | null;
+    totalStars: number;
+}
+
+export const getLeaderboardFromServer = async (): Promise<LeaderboardEntry[]> => {
+    return apiFetch<LeaderboardEntry[]>('/leaderboard');
 };

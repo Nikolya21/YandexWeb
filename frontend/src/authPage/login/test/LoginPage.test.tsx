@@ -1,93 +1,83 @@
-import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { LoginPage } from '../LoginPage.tsx';
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { LoginPage } from '../LoginPage';
+import * as authStorage from '../../mainAuthStorage';
 
-describe('LoginPage — вход, выбор и удаление аккаунтов', () => {
+const mockNavigate = vi.fn();
+vi.mock('react-router-dom', async () => {
+    const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
+    return {
+        ...actual,
+        useNavigate: () => mockNavigate,
+    };
+});
+
+describe('LoginPage — вход через серверное API', () => {
     beforeEach(() => {
-        localStorage.clear();
+        vi.restoreAllMocks();
+        mockNavigate.mockClear();
     });
 
-    it('проверяет ошибки входа: некорректный email, пустой пароль, несуществующий и неверный пароль', () => {
-        localStorage.setItem(
-            'campusnode_accounts',
-            JSON.stringify([
-                { username: 'Николя', email: 'student@phystech.edu', password: 'secretPassword123' },
-            ])
-        );
-
+    it('проверяет валидацию почты (@phystech.edu) и пустого пароля', async () => {
         render(
             <MemoryRouter>
                 <LoginPage />
             </MemoryRouter>
         );
 
-        const emailInput = screen.getByLabelText(/Учебная или личная почта/i);
         const submitButton = screen.getByRole('button', { name: /Войти/i });
 
-        fireEvent.change(emailInput, { target: { value: 'invalid-email' } });
+        // Некорректный или не-физтеховский email
+        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), {
+            target: { value: 'student@gmail.com' },
+        });
         fireEvent.click(submitButton);
-        expect(
-            screen.getByText(/Введите адрес электронной почты или выберите аккаунт/i)
-        ).toBeInTheDocument();
+        expect(await screen.findByText(/Используйте физтеховскую почту \(@phystech\.edu\)/i)).toBeInTheDocument();
 
-        fireEvent.click(screen.getByText('student@phystech.edu'));
+        // Пустой пароль при валидной почте @phystech.edu
+        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), {
+            target: { value: 'student@phystech.edu' },
+        });
         fireEvent.click(submitButton);
-        expect(screen.getByText(/Введите пароль для выбранного аккаунта/i)).toBeInTheDocument();
-
-        const passwordInput = screen.getByPlaceholderText(/Минимум 6 символов/i);
-        fireEvent.change(passwordInput, { target: { value: 'wrongPassword' } });
-        fireEvent.click(submitButton);
-        expect(screen.getByText(/Неверный пароль для этого аккаунта/i)).toBeInTheDocument();
-
-        fireEvent.change(emailInput, { target: { value: 'unknown@phystech.edu' } });
-        fireEvent.change(passwordInput, { target: { value: '123456' } });
-        fireEvent.click(submitButton);
-        expect(screen.getByText(/Аккаунт с такой почтой не найден/i)).toBeInTheDocument();
+        expect(await screen.findByText(/Введите пароль/i)).toBeInTheDocument();
     });
 
-    it('выполняет успешный вход, удаляет сохраненный аккаунт по крестику и очищает битый JSON', () => {
-        localStorage.setItem('campusnode_accounts', '{broken-json');
-        const { unmount } = render(
+    it('выполняет успешный вход и обрабатывает ошибку сервера (неверный пароль)', async () => {
+        const spyLogin = vi.spyOn(authStorage, 'loginOnServer');
+
+        render(
             <MemoryRouter>
                 <LoginPage />
             </MemoryRouter>
         );
-        expect(localStorage.getItem('campusnode_accounts')).toBeNull();
-        unmount();
 
-        localStorage.setItem(
-            'campusnode_accounts',
-            JSON.stringify([
-                { username: 'Аккаунт 1', email: 'first@phystech.edu', password: 'password1' },
-                { username: 'Аккаунт 2', email: 'second@phystech.edu', password: 'password2' },
-            ])
-        );
-
-        render(
-            <MemoryRouter initialEntries={['/login']}>
-                <Routes>
-                    <Route path="/login" element={<LoginPage />} />
-                    <Route path="/" element={<div>Успешный вход в каталог</div>} />
-                </Routes>
-            </MemoryRouter>
-        );
-
-        fireEvent.click(screen.getByText('first@phystech.edu'));
-        const deleteButtons = screen.getAllByTitle('Удалить аккаунт из списка');
-        const [firstDeleteBtn] = deleteButtons;
-        if (firstDeleteBtn) {
-            fireEvent.click(firstDeleteBtn);
-        }
-        expect(screen.queryByText('first@phystech.edu')).not.toBeInTheDocument();
-
-        fireEvent.click(screen.getByText('second@phystech.edu'));
-        fireEvent.change(screen.getByPlaceholderText(/Минимум 6 символов/i), {
-            target: { value: 'password2' },
+        // 1. Ошибка от сервера
+        spyLogin.mockRejectedValueOnce(new Error('Неверный пароль'));
+        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), {
+            target: { value: 'student@phystech.edu' },
+        });
+        fireEvent.change(screen.getByLabelText(/Пароль/i), {
+            target: { value: 'wrongpass' },
         });
         fireEvent.click(screen.getByRole('button', { name: /Войти/i }));
 
-        expect(screen.getByText('Успешный вход в каталог')).toBeInTheDocument();
+        expect(await screen.findByText(/Неверный пароль/i)).toBeInTheDocument();
+
+        // 2. Успешный вход
+        spyLogin.mockResolvedValueOnce({
+            id: 1,
+            username: 'Николя',
+            email: 'student@phystech.edu',
+        });
+        fireEvent.change(screen.getByLabelText(/Пароль/i), {
+            target: { value: 'correctpass' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /Войти/i }));
+
+        await waitFor(() => {
+            expect(mockNavigate).toHaveBeenCalledWith('/');
+        });
     });
 });

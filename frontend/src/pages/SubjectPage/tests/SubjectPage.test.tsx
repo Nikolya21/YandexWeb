@@ -1,84 +1,92 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
-import materialsReducer from '../../../store/materialsSlice.ts';
-import { SubjectPage } from '../SubjectPage.tsx';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
+import materialsReducer from '../../../store/materialsSlice';
+import { SubjectPage } from '../SubjectPage';
+import { subjectsApi } from '../../../api/subjectsApi';
+import { materialsApi } from '../../../api/materialsApi';
+import * as authStorage from '../../../authPage/mainAuthStorage';
 
-describe('SubjectPage — разграничение прав доступа внутри папки предмета', () => {
+const renderSubjectPage = () => {
+    const store = configureStore({ reducer: { materials: materialsReducer } });
+    return render(
+        <Provider store={store}>
+            <MemoryRouter initialEntries={['/subject/subj-1']}>
+                <Routes>
+                    <Route path="/subject/:subjectId" element={<SubjectPage />} />
+                </Routes>
+            </MemoryRouter>
+        </Provider>
+    );
+};
+
+describe('SubjectPage — просмотр и загрузка файлов в папку предмета', () => {
     beforeEach(() => {
+        vi.restoreAllMocks();
         localStorage.clear();
     });
 
-    it('запрещает другому пользователю добавлять и удалять файлы внутри папки автора', async () => {
-        // 1. В localStorage лежит папка, созданная Автором А
-        localStorage.setItem(
-            'campusnode_subjects',
-            JSON.stringify([
-                {
-                    id: 'subj-100',
-                    faculty: 'ВШПИ',
-                    course: '1 курс',
-                    name: 'Алгоритмы',
-                    goal: 'Конспекты семинаров',
-                    authorName: 'Автор А',
-                    authorEmail: 'authorA@phystech.edu',
-                },
-            ])
-        );
-
-        // 2. В папке уже лежит один файл Автора А
-        localStorage.setItem(
-            'campusnode_materials',
-            JSON.stringify([
-                {
-                    id: 'file-100',
-                    subjectId: 'subj-100',
-                    authorName: 'Автор А',
-                    authorEmail: 'authorA@phystech.edu',
-                    fileName: 'graphs_notes.pdf',
-                    fileSize: '2.5 МБ',
-                    fileExtension: 'PDF',
-                    starsCount: 5,
-                    typos: [],
-                    reports: [],
-                    createdAt: '2026-11-17T12:00:00Z',
-                },
-            ])
-        );
-
-        // 3. В систему вошел другой студент — Пользователь Б
-        localStorage.setItem(
-            'campusnode_current_user',
-            JSON.stringify({ username: 'Пользователь Б', email: 'studentB@phystech.edu' })
-        );
-
-        const testStore = configureStore({
-            reducer: { materials: materialsReducer },
+    it('отображает список файлов, блокирует .exe и загружает валидный .pdf через API', async () => {
+        authStorage.saveCurrentUser({
+            id: 1,
+            username: 'Николай',
+            email: 'nik@phystech.edu',
+            faculty: 'ВШПИ',
+            course: 2,
         });
 
-        render(
-            <Provider store={testStore}>
-                <MemoryRouter initialEntries={['/subject/subj-100']}>
-                    <Routes>
-                        <Route path="/subject/:subjectId" element={<SubjectPage />} />
-                    </Routes>
-                </MemoryRouter>
-            </Provider>
-        );
+        vi.spyOn(subjectsApi, 'getAll').mockResolvedValue([
+            {
+                id: 'subj-1',
+                faculty: 'ВШПИ',
+                course: '2 курс',
+                name: 'Математический анализ',
+                goal: 'Лекции',
+                authorName: 'Николай',
+                authorEmail: 'nik@phystech.edu',
+            },
+        ]);
 
-        // Ждем загрузки файла из хранилища
-        const fileTitle = await screen.findByText('graphs_notes.pdf');
-        expect(fileTitle).toBeInTheDocument();
+        vi.spyOn(materialsApi, 'getAll').mockResolvedValue({
+            materials: [],
+            starredIds: [],
+        });
 
-        // Кнопка добавления файла отсутствует, вместо нее плашка ограничения прав
-        expect(screen.queryByText(/Добавить файл с компьютера/i)).not.toBeInTheDocument();
-        expect(
-            screen.getByText(/Добавлять файлы может только автор папки \(Автор А\)/i)
-        ).toBeInTheDocument();
+        const spyCreate = vi.spyOn(materialsApi, 'create').mockResolvedValue({
+            id: 'mat-1',
+            subjectId: 'subj-1',
+            authorName: 'Николай',
+            authorEmail: 'nik@phystech.edu',
+            fileName: 'notes.pdf',
+            fileSize: '500.0 КБ',
+            fileExtension: 'PDF',
+            starsCount: 0,
+            typos: [],
+            reports: [],
+            createdAt: new Date().toISOString(),
+        });
 
-        // Кнопка удаления файла также скрыта для чужого аккаунта
-        expect(screen.queryByRole('button', { name: /Удалить/i })).not.toBeInTheDocument();
+        renderSubjectPage();
+
+        expect(await screen.findByText('Математический анализ')).toBeInTheDocument();
+
+        const fileInput = screen.getByLabelText(/Добавить файл с компьютера/i);
+
+        // 1. Попытка загрузить запрещенный .exe файл
+        const badFile = new File(['MZ'], 'virus.exe', { type: 'application/x-msdownload' });
+        fireEvent.change(fileInput, { target: { files: [badFile] } });
+        expect(await screen.findByText(/запрещена из соображений безопасности/i)).toBeInTheDocument();
+
+        // 2. Успешная загрузка .pdf файла
+        const goodFile = new File(['%PDF-1.4'], 'notes.pdf', { type: 'application/pdf' });
+        fireEvent.change(fileInput, { target: { files: [goodFile] } });
+
+        await waitFor(() => {
+            expect(spyCreate).toHaveBeenCalledWith({ subjectId: 'subj-1', file: goodFile });
+            expect(screen.getByText('notes.pdf')).toBeInTheDocument();
+        });
     });
 });

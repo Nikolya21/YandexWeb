@@ -1,11 +1,11 @@
-// src/tests/FileCardItem.tests.tsx
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import materialsReducer from '../../store/materialsSlice.ts';
 import { FileCardItem } from './FileCardItem.tsx';
 import { Material } from '../../../material.types.ts';
+import { materialsApi } from '../../api/materialsApi.ts';
 
 const baseFile: Material = {
   id: 'file-77',
@@ -23,11 +23,35 @@ const baseFile: Material = {
 
 describe('FileCardItem — квадратик меню, 3 колонки фидбека, защита от дубликатов и удаление', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
-    localStorage.setItem('campusnode_materials', JSON.stringify([baseFile]));
   });
 
   it('открывает 3 колонки по клику на квадратик, ставит звезду, записывает опечатку/жалобу и блокирует повторы', async () => {
+    vi.spyOn(materialsApi, 'toggleStar').mockResolvedValueOnce({
+      materialId: 'file-77',
+      starsCount: 3,
+      starredIds: ['file-77'],
+    });
+
+    vi.spyOn(materialsApi, 'addTypo')
+        .mockResolvedValueOnce({
+          id: 'typo-1',
+          text: 'Неверный знак в интеграле',
+          authorName: 'Студент',
+          createdAt: new Date().toISOString(),
+        })
+        .mockRejectedValueOnce(new Error('Такое сообщение об опечатке уже было отправлено'));
+
+    vi.spyOn(materialsApi, 'addReport')
+        .mockResolvedValueOnce({
+          id: 'rep-1',
+          text: 'Файл не открывается',
+          authorName: 'Студент',
+          createdAt: new Date().toISOString(),
+        })
+        .mockRejectedValueOnce(new Error('Такая жалоба уже была отправлена'));
+
     const store = configureStore({
       reducer: { materials: materialsReducer },
       preloadedState: {
@@ -41,14 +65,14 @@ describe('FileCardItem — квадратик меню, 3 колонки фид�
     });
 
     render(
-      <Provider store={store}>
-        <FileCardItem
-          file={baseFile}
-          isStarred={false}
-          isOwner={false}
-          currentUser={{ username: 'Студент', email: 'student@phystech.edu' }}
-        />
-      </Provider>
+        <Provider store={store}>
+          <FileCardItem
+              file={baseFile}
+              isStarred={false}
+              isOwner={false}
+              currentUser={{ username: 'Студент', email: 'student@phystech.edu' }}
+          />
+        </Provider>
     );
 
     // 1. Нажимаем на квадратик в левом верхнем углу
@@ -63,9 +87,8 @@ describe('FileCardItem — квадратик меню, 3 колонки фид�
     // 2. Ставим звездочку (лайк) и ждем завершения асинхронного Thunk
     fireEvent.click(screen.getByRole('button', { name: /Поставить звезду/i }));
     await waitFor(() => {
-    expect(store.getState().materials.starredIds).toContain('file-77');
+      expect(store.getState().materials.starredIds).toContain('file-77');
     });
-
 
     // 3. Отправляем опечатку и сразу пытаемся отправить такую же повторно
     const typoTextarea = screen.getByPlaceholderText(/Укажите, где опечатка/i);
@@ -81,7 +104,7 @@ describe('FileCardItem — квадратик меню, 3 колонки фид�
     fireEvent.click(typoSubmit);
 
     expect(
-      await screen.findByText(/Такое сообщение об опечатке уже было отправлено/i)
+        await screen.findByText(/Такое сообщение об опечатке уже было отправлено/i)
     ).toBeInTheDocument();
 
     // 4. Отправляем жалобу и пытаемся продублировать её
@@ -97,11 +120,13 @@ describe('FileCardItem — квадратик меню, 3 колонки фид�
     fireEvent.click(reportSubmit);
 
     expect(
-      await screen.findByText(/Такая жалоба уже была отправлена/i)
+        await screen.findByText(/Такая жалоба уже была отправлена/i)
     ).toBeInTheDocument();
   });
 
   it('позволяет автору папки удалить файл по кнопке "Удалить"', async () => {
+    const spyDelete = vi.spyOn(materialsApi, 'delete').mockResolvedValueOnce();
+
     const store = configureStore({
       reducer: { materials: materialsReducer },
       preloadedState: {
@@ -115,21 +140,22 @@ describe('FileCardItem — квадратик меню, 3 колонки фид�
     });
 
     render(
-      <Provider store={store}>
-        <FileCardItem
-          file={baseFile}
-          isStarred={true}
-          isOwner={true}
-          currentUser={{ username: 'Николя', email: 'nikolya@phystech.edu' }}
-        />
-      </Provider>
+        <Provider store={store}>
+          <FileCardItem
+              file={baseFile}
+              isStarred={true}
+              isOwner={true}
+              currentUser={{ username: 'Николя', email: 'nikolya@phystech.edu' }}
+          />
+        </Provider>
     );
 
     const deleteBtn = screen.getByRole('button', { name: /Удалить/i });
     fireEvent.click(deleteBtn);
 
-    // Ждем завершения deleteMaterial в Redux
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(store.getState().materials.items).toHaveLength(0);
+    await waitFor(() => {
+      expect(spyDelete).toHaveBeenCalledWith('file-77');
+      expect(store.getState().materials.items).toHaveLength(0);
+    });
   });
 });

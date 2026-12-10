@@ -1,97 +1,155 @@
-# CampusNode — Академическая база знаний МФТИ
+# CampusNode — База знаний и конспектов студентов МФТИ
 
-Веб-приложение для структурированного хранения и обмена техов и учебных материалов по факультетам и курсам.
+**CampusNode** — это full-stack веб-платформа и Telegram-бот для структурированного хранения, обмена и рецензирования учебных материалов (лекций, семинаров, билетов к экзаменам) по физтех-школам (факультетам) и курсам МФТИ.
 
-
----
-
-## 🛠 Технологический стек
-
-* **Фронтенд:** React 19, TypeScript
-* **Управление состоянием:** Redux Toolkit (`createSlice`, `createAsyncThunk`)
-* **Маршрутизация:** React Router v7
-* **Сборка и разработка:** Vite (конфигурация Multi-Page App)
-* **Тестирование:** Vitest, React Testing Library, `jsdom`
-* **Хранение данных (MVP):** `localStorage`
+### Основные возможности
+* **Доменная верификация и онбординг студентов:** регистрация и вход доступны только по корпоративной почте `@phystech.edu`. После первого входа выполняется транзакционное заполнение курса (1–6) и факультета МФТИ из утверждённого списка.
+* **Каталог по факультетам и курсам:** иерархическая навигация (`Факультет -> Курс -> Предмет -> Файлы`). Создавать папки предметов студент может строго для своего факультета и курса.
+* **Файловое S3-хранилище:** загрузка и скачивание оригинальных документов (PDF, DOCX, архивы, изображения) с сохранением в MinIO.
+* **Система рецензирования и рейтингов:** лайки (звёзды) материалам, сообщения об опечатках (`typo`), жалобы (`report`) с защитой от дубликатов, личный профиль автора с редактированием (`PATCH`) и таблица «Топ-10 авторов» с ранжированием (`RANK()`).
+* **Интеграция с Telegram-ботом (функция повышенной сложности):** привязка Telegram-аккаунта в один клик, загрузка фотографий конспектов с автоматической склейкой нескольких снимков в единый PDF-документ и мгновенные push-уведомления авторам об опечатках и жалобах.
 
 ---
 
-## ✨ Реализованный функционал (Frontend MVP)
+## Ссылки на развёрнутые части проекта
 
-1. **Две точки входа в проекте:**
-   * `/index.html` — информационный лендинг проекта.
-   * `/app.html` — интерактивное SPA-приложение.
-2. **Авторизация и управление аккаунтами (`/login`, `/register`):**
-   * Регистрация новых пользователей с клиентской валидацией полей (имя, корректность email, длина пароля).
-   * Отображение списка ранее зарегистрированных аккаунтов из `localStorage` с быстрым выбором профиля и проверкой пароля.
-3. **Иерархический каталог и создание тем (`/`):**
-   * Навигация по 9 факультетам МФТИ (ВШПИ, ФПМИ, ФРКТ, ФЭФМ, ЛФИ, ВШБТ, ФАКТ, ПИШ ФАЛТ, КНТ) и 4 курсам обучения с хлебными крошками.
-   * Создание папок учебных предметов авторизованными пользователями с защитой от дубликатов внутри курса.
-4. **Внутренняя страница предмета и система фидбека (`/subject/:subjectId`):**
-   * **Разграничение прав доступа:** добавлять и удалять файлы внутри папки может только её создатель (`authorEmail`).
-   * **Карточки файлов и 3-колоночное меню:** в левом верхнем углу каждой карточки расположена кнопка меню, открывающая три действия — отправку **жалобы**, запись **опечатки** и постановку/снятие **звездочки (лайка)** через Redux Toolkit.
-5. **Адаптивный интерфейс:**
-   * Единая дизайн-система для ПК, планшетов и мобильных экранов.
+* **Frontend (веб-приложение на GitHub Pages):** `https://<ваш-ник>.github.io/<имя-репозитория>/app.html`
+* **Landing Page (промо-страница):** `https://<ваш-ник>.github.io/<имя-репозитория>/`
+* **Backend REST API (Yandex Cloud + Caddy HTTPS):** `https://<ваш-домен-или-ip>.sslip.io/api`
+* **Telegram-бот:** `https://t.me<username_вашего_бота>`
+* **Метрики сервера (Prometheus):** `https://<ваш-домен-или-ip>.sslip.io/metrics`
 
 ---
 
-## 📂 Структура проекта
+## Архитектура Frontend и Backend
 
-```text
-campusnode/
-├── index.html               # Статический лендинг проекта
-├── app.html                 # Точка входа для React-приложения
-├── vite.config.ts           # Конфигурация сборщика и тестового окружения
-├── tsconfig.json            # Настройки TypeScript
-├── css/                     # Стили страниц (лендинг, авторизация, каталог, предмет)
-└── src/
-    ├── main.tsx             # Инициализация React, Redux Provider и BrowserRouter
-    ├── App.tsx              # Таблица маршрутов приложения
-    ├── api/
-    │   └── materialsApi.ts  # Слой работы с данными (localStorage + имитация задержек)
-    ├── pages/
-    │   ├── authPage.tsx     # Страницы входа и регистрации
-    │   ├── CatalogPage.tsx  # Навигация по факультетам, курсам и создание предметов
-    │   └── SubjectPage.tsx  # Внутренняя папка предмета, загрузка файлов и 3-колоночное меню
-    ├── store/
-    │   ├── store.ts         # Конфигурация Redux Store
-    │   └── materialsSlice.ts# Асинхронные Thunk-экшены и редьюсеры
-    ├── types/
-    │   └── material.types.ts        # TypeScript-интерфейсы сущностей
-    └── tests/               # Unit- и компонентные тесты (Vitest)
+### Frontend (`frontend/`)
+* **Стек:** React 19, TypeScript, Redux Toolkit (`createAsyncThunk`), React Router, Vite.
+* **Структура:**
+  * `src/api/` — типизированный HTTP-клиент (`client.ts` с автоматической подстановкой JWT-токена и разбором ошибок сервера), модули `subjectsApi.ts` и `materialsApi.ts`.
+  * `src/store/` — Redux Store (`store.ts`) и асинхронный слайс `materialsSlice.ts` (`fetchMaterials`, `createMaterial`, `deleteMaterial`, `toggleStar`, `submitTypo`, `submitReport`).
+  * `src/pages/` и `src/catalaogPage/` — 6 маршрутов (`CatalogPage`, `SubjectPage`, `ProfilePage`, `LeaderboardPage`, `LoginPage`, `RegisterPage`) с отображением состояний загрузки (`loading`), успеха (`succeeded`), пустого результата и ошибки (`error`).
+  * `src/components/` — переиспользуемые функциональные компоненты (`Sidebar`, `FolderCard`, `FileCardItem`, `OnboardingModal`).
+
+### Backend (`backend/` и `bot/`)
+* **Стек:** Go 1.23+, роутер `chi/v5`, PostgreSQL 16 (`pgx/v5`), MinIO (`minio-go/v7`), JWT (`golang-jwt/jwt/v5`), `bcrypt`, Prometheus, Python 3.12 (`aiogram 3`, `aiohttp`, `img2pdf`).
+* **Трёхслойная архитектура Go-сервера:**
+  1. **Транспортный слой и маршрутизация (`main.go`, `middleware/`):** настройка CORS, логирование, проверка JWT (`AuthRequired`) и секретного ключа бота (`BotAuthRequired`).
+  2. **Слой бизнес-логики и валидации (`handlers/`):** `authHandler.go`, `subject_handler.go`, `material_handler.go`, `bot_handler.go` — валидация входных данных, проверка прав доступа автора, формирование HTTP-статусов.
+  3. **Слой доступа к данным (`repository/` и `storage/`):** `user_repo.go`, `subject_repo.go` (изолированные SQL-запросы и транзакции PostgreSQL) и `storage/minio.go` (работа с S3-бакетом).
+
+---
+
+## Модель данных
+
+Реляционные данные хранятся в **PostgreSQL 16**, бинарные файлы — в объектном хранилище **MinIO** (связь через поле `storage_key`):
+
+1. **`users`** — учётные записи и профили студентов:
+   * `id` (`SERIAL PRIMARY KEY`), `username` (`VARCHAR`), `email` (`VARCHAR UNIQUE`, только `@phystech.edu`), `password_hash` (`TEXT`), `course` (`INT`, 1–6), `faculty` (`VARCHAR`), `bio` (`TEXT`), `telegram_chat_id` (`BIGINT UNIQUE`), `telegram_link_code` (`VARCHAR`), `created_at` (`TIMESTAMPTZ`).
+2. **`subjects`** — папки учебных предметов:
+   * `id` (`UUID PRIMARY KEY`), `faculty` (`VARCHAR`), `course` (`VARCHAR`), `name` (`VARCHAR`), `goal` (`TEXT`), `author_id` (`INT REFERENCES users(id) ON DELETE CASCADE`), `created_at` (`TIMESTAMPTZ`).
+   * Уникальный индекс `idx_subjects_unique_name` по `(faculty, course, LOWER(name))`.
+3. **`materials`** — метаданные загруженных файлов:
+   * `id` (`UUID PRIMARY KEY`), `subject_id` (`UUID REFERENCES subjects(id) ON DELETE CASCADE`), `author_id` (`INT REFERENCES users(id) ON DELETE CASCADE`), `file_name` (`VARCHAR`), `file_size` (`VARCHAR`), `file_extension` (`VARCHAR`), `storage_key` (`TEXT`), `created_at` (`TIMESTAMPTZ`).
+4. **`material_stars`** — лайки материалов (связь «многие ко многим»):
+   * `user_id` (`INT REFERENCES users(id) ON DELETE CASCADE`), `material_id` (`UUID REFERENCES materials(id) ON DELETE CASCADE`), `PRIMARY KEY (user_id, material_id)`.
+5. **`material_feedback`** — опечатки и жалобы на материалы:
+   * `id` (`UUID PRIMARY KEY`), `material_id` (`UUID REFERENCES materials(id) ON DELETE CASCADE`), `author_name` (`VARCHAR`), `type` (`'typo' | 'report'`), `text` (`TEXT`), `created_at` (`TIMESTAMPTZ`).
+
+---
+
+## Документация основных API-маршрутов
+
+Базовый префикс: `/api`. Защищённые маршруты требуют заголовок `Authorization: Bearer <JWT>`.
+
+| Метод | Маршрут | Описание | Доступ | Коды ответа |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/register` | Регистрация студента (`@phystech.edu`) | Публичный | `201`, `400`, `409` |
+| `POST` | `/api/login` | Авторизация и выдача JWT-токена | Публичный | `200`, `400`, `401` |
+| `GET` | `/api/profile` | Данные профиля, сумма звёзд, место в рейтинге, отзывы | JWT | `200`, `401`, `404` |
+| `PATCH` | `/api/profile` | Транзакционное обновление имени, курса, факультета и «о себе» | JWT | `200`, `400`, `401` |
+| `GET` | `/api/leaderboard` | Топ-10 авторов по количеству звёзд | Публичный | `200`, `500` |
+| `GET` | `/api/subjects` | Список всех папок предметов | Публичный | `200`, `500` |
+| `POST` | `/api/subjects` | Создание папки (только для своего факультета и курса) | JWT | `201`, `400`, `403`, `409` |
+| `PATCH` | `/api/subjects/{id}` | Обновление названия или цели папки | JWT (автор) | `200`, `403`, `404` |
+| `DELETE` | `/api/subjects/{id}` | Удаление папки предмета | JWT (автор) | `200`, `403`, `404` |
+| `GET` | `/api/materials` | Список всех материалов и ID лайкнутых пользователем | Публичный / JWT | `200`, `500` |
+| `POST` | `/api/materials` | Загрузка файла (`multipart/form-data`) в MinIO и БД | JWT (автор папки) | `201`, `400`, `403` |
+| `GET` | `/api/materials/{id}/download` | Скачивание оригинального файла из MinIO | Публичный | `200`, `404` |
+| `POST` | `/api/materials/{id}/star` | Поставить / снять лайк материалу | JWT | `200`, `401` |
+| `POST` | `/api/materials/{id}/feedback/{type}` | Добавить опечатку (`typo`) или жалобу (`report`) | Публичный | `201`, `400`, `409` |
+| `DELETE` | `/api/materials/{id}` | Удаление файла из MinIO и БД | JWT (автор) | `200`, `403`, `404` |
+| `POST` | `/api/auth/telegram-link` | Генерация одноразовой ссылки привязки Telegram | JWT | `200`, `401` |
+
+---
+
+## Подготовка базы данных и локальный запуск
+
+### 1. Подготовка переменных окружения
+В репозитории находится шаблон **`.env.example`** без реальных секретов. Скопируйте его в `.env` в корне проекта и заполните значения:
+```bash
+cp .env.example .env
 ```
 
----
+**Список необходимых переменных окружения:**
+* `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL` — параметры подключения к PostgreSQL.
+* `PORT`, `JWT_SECRET`, `CORS_ORIGINS` — порт Go-сервера, секретный ключ подписи JWT и разрешённые домены CORS.
+* `MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET` — реквизиты S3-хранилища MinIO.
+* `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `BACKEND_URL`, `BOT_API_SECRET` — настройки Telegram-бота и секрет межсервисной авторизации.
+* `DOMAIN_NAME` — домен для автоматического выпуска SSL-сертификата Caddy при продакшен-деплое.
 
-## 🚀 Инструкция по запуску
-
-### 1. Установка зависимостей
-Убедитесь, что у вас установлен **Node.js** (версии 18 или выше). В корневой папке проекта выполните:
+### 2. Подготовка и запуск базы данных (PostgreSQL + MinIO)
+При первом запуске Docker Compose автоматически инициализирует схему БД из файла `backend/migrations/init.sql`, а Go-сервер при старте автоматически создаёт бакет в MinIO:
 ```bash
+docker compose up -d db minio
+```
+*(Для полного запуска всего стека в контейнерах, включая backend, бот и Caddy: `docker compose up -d --build`).*
+
+### 3. Локальный запуск сервера (Backend)
+```bash
+cd backend
+go mod download
+go run main.go
+```
+Сервер запустится по адресу `http://localhost:8080`.
+
+### 4. Локальный запуск клиента (Frontend)
+```bash
+cd frontend
 npm install
-```
-
-### 2. Запуск в режиме разработки
-```bash
 npm run dev
 ```
-После запуска откройте в браузере:
-* **Лендинг:** `http://localhost:5173/`
-* **Веб-приложение (MVP):** `http://localhost:5173/app.html`
+Клиент откроется по адресу `http://localhost:5173/app.html`.
 
-### 3. Запуск тестов и проверка покрытия
-В проекте написано 5 тестовых наборов (17 тестов), проверяющих Redux-редьюсеры, API-слой, валидацию форм, защиту от дубликатов и разграничение прав автора:
+### 5. Локальный запуск Telegram-бота
 ```bash
-npm tests
-```
-Для просмотра подробного отчета о покрытии кода (Coverage):
-```bash
-npx vitest run --coverage
+cd bot
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+python3 bot.py
 ```
 
-### 4. Сборка production-версии
-```bash
-npm run build
-```
-Готовые статические файлы будут собраны в папку `dist/`.
+---
 
+## Команды запуска тестов
+
+* **Backend — Unit- и интеграционные API-тесты (`go test` + `httptest`):**
+  ```bash
+  cd backend
+  go test -v -cover ./...
+  ```
+* **Frontend — Unit- и компонентные тесты с отчётом о покрытии (`Vitest`):**
+  ```bash
+  cd frontend
+  npx vitest run --coverage
+  ```
+* **End-to-End (E2E) тест полного пользовательского сценария (`Playwright`, при запущенных Backend и Frontend):**
+  ```bash
+  cd frontend
+  npx playwright test
+  ```
+
+---
+
+## Обоснование ключевых технических решений

@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { requestTelegramLink, StoredAccount } from '../authPage/mainAuthStorage';
+import {
+    requestTelegramLink,
+    StoredAccount,
+    getProfileFromServer,
+    saveCurrentUser,
+} from '../authPage/mainAuthStorage';
 
 export type CurrentUser = StoredAccount;
 
@@ -8,7 +13,7 @@ interface SidebarProps {
     currentUser: CurrentUser | null;
     onLogout: () => void;
     onResetNavigation?: () => void;
-    activeMenu?: 'catalog' | 'subject' | 'profile';
+    activeMenu?: 'catalog' | 'subject' | 'profile' | 'leaderboard';
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -18,6 +23,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                                     activeMenu = 'catalog',
                                                 }) => {
     const [isLinkingTg, setIsLinkingTg] = useState(false);
+    const [user, setUser] = useState<CurrentUser | null>(currentUser);
+
+    useEffect(() => {
+        setUser(currentUser);
+    }, [currentUser]);
+
+    useEffect(() => {
+        if (currentUser && !currentUser.telegramLinked) {
+            getProfileFromServer()
+                .then((data) => {
+                    setUser(data.user);
+                    saveCurrentUser(data.user);
+                })
+                .catch(() => {});
+        }
+    }, [currentUser]);
 
     const handleLinkTelegram = async () => {
         setIsLinkingTg(true);
@@ -31,7 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }
     };
 
-    const avatarLetter = currentUser?.username?.trim()?.[0]?.toUpperCase() || 'Ф';
+    const avatarLetter = user?.username?.trim()?.[0]?.toUpperCase() || 'Ф';
 
     return (
         <aside className="sidebar">
@@ -55,15 +76,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </Link>
                 )}
 
+                <Link to="/leaderboard" className={`nav-item ${activeMenu === 'leaderboard' ? 'active' : ''}`}>
+                    <span>🏆</span> Топ-10 авторов
+                </Link>
+
                 <a href="./lending/index.html" className="nav-item">
                     <span>🌐</span> На лендинг
                 </a>
             </nav>
 
             <div className="sidebar-footer">
-                {currentUser ? (
+                {user ? (
                     <div className="user-box">
-                        {/* Кликабельный кружок аватарки + переход в профиль */}
                         <Link
                             to="/profile"
                             title="Открыть личный профиль"
@@ -98,26 +122,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 {avatarLetter}
                             </div>
                             <div style={{ overflow: 'hidden' }}>
-                                <div className="user-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                    {currentUser.username}
+                                <div
+                                    className="user-name"
+                                    style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                                >
+                                    {user.username}
                                 </div>
                                 <div className="user-email" style={{ fontSize: '11px' }}>
-                                    {currentUser.faculty && currentUser.course
-                                        ? `${currentUser.faculty} · ${currentUser.course} курс`
-                                        : currentUser.email}
+                                    {user.faculty && user.course
+                                        ? `${user.faculty} · ${user.course} курс`
+                                        : user.email}
                                 </div>
                             </div>
                         </Link>
 
-                        <button
-                            type="button"
-                            onClick={handleLinkTelegram}
-                            disabled={isLinkingTg}
-                            className="btn-login-link"
-                            style={{ width: '100%', marginTop: '4px', marginBottom: '6px', cursor: 'pointer' }}
-                        >
-                            {isLinkingTg ? 'Генерация ссылки...' : '✈️ Привязать Telegram'}
-                        </button>
+                        {!user.telegramLinked ? (
+                            <button
+                                type="button"
+                                onClick={handleLinkTelegram}
+                                disabled={isLinkingTg}
+                                className="btn-login-link"
+                                style={{ width: '100%', marginTop: '4px', marginBottom: '6px', cursor: 'pointer' }}
+                            >
+                                {isLinkingTg ? 'Генерация ссылки...' : '✈️ Привязать Telegram'}
+                            </button>
+                        ) : (
+                            <div
+                                style={{
+                                    fontSize: '12px',
+                                    color: '#4d7c0f',
+                                    textAlign: 'center',
+                                    margin: '6px 0',
+                                    fontWeight: 600,
+                                }}
+                            >
+                                ✅ Telegram привязан
+                            </div>
+                        )}
 
                         <button type="button" onClick={onLogout} className="btn-logout">
                             Выйти

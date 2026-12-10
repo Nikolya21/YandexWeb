@@ -5,7 +5,7 @@ import {
     getCurrentUser,
     getProfileFromServer,
     logoutUser,
-    ProfileData,
+    ProfileData, saveCurrentUser,
     updateProfileOnServer,
 } from '../../authPage/mainAuthStorage';
 import '../../catalaogPage/css/catalogPage.css';
@@ -42,6 +42,7 @@ export const ProfilePage: React.FC = () => {
         getProfileFromServer()
             .then((data) => {
                 setProfile(data);
+                saveCurrentUser(data.user);
                 setEditUsername(data.user.username);
                 setEditBio(data.user.bio || '');
             })
@@ -184,6 +185,12 @@ export const ProfilePage: React.FC = () => {
                                     <div style={{ fontSize: '12px', color: '#8a6d1b' }}>Всего лайков</div>
                                     <div style={{ fontSize: '18px', fontWeight: 700, color: '#b45309', marginTop: '4px' }}>
                                         ★ {profile.totalStars}
+                                    </div>
+                                </div>
+                                <div style={{ backgroundColor: '#eff6ff', padding: '14px', borderRadius: '12px' }}>
+                                    <div style={{ fontSize: '12px', color: '#1d4ed8' }}>Место в рейтинге</div>
+                                    <div style={{ fontSize: '18px', fontWeight: 700, color: '#1e40af', marginTop: '4px' }}>
+                                        🏆 #{profile.rank}
                                     </div>
                                 </div>
                             </div>

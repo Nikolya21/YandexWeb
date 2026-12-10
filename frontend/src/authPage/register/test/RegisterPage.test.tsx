@@ -1,62 +1,70 @@
-import '@testing-library/jest-dom/vitest';
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { RegisterPage } from '../RegisterPage.tsx';
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { RegisterPage } from '../RegisterPage';
+import * as authStorage from '../../mainAuthStorage';
+
+const mockNavigate = vi.fn();
+vi.mock('react-router-dom', async () => {
+    const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
+    return {
+        ...actual,
+        useNavigate: () => mockNavigate,
+    };
+});
 
 describe('RegisterPage — регистрация нового аккаунта', () => {
     beforeEach(() => {
-        localStorage.clear();
+        vi.restoreAllMocks();
+        mockNavigate.mockClear();
     });
 
-    it('проверяет валидацию при регистрации и успешно создает новый аккаунт', () => {
+    it('проверяет валидацию полей при регистрации и успешно создает аккаунт', async () => {
+        const spyRegister = vi.spyOn(authStorage, 'registerOnServer').mockResolvedValueOnce({
+            id: 1,
+            username: 'Николя Хачатрян',
+            email: 'nikola@phystech.edu',
+        });
+
         render(
-            <MemoryRouter initialEntries={['/register']}>
-                <Routes>
-                    <Route path="/register" element={<RegisterPage />} />
-                    <Route path="/" element={<div>Главная страница каталога</div>} />
-                </Routes>
+            <MemoryRouter>
+                <RegisterPage />
             </MemoryRouter>
         );
 
         const submitButton = screen.getByRole('button', { name: /Зарегистрироваться/i });
 
+        // Слишком короткое имя
+        fireEvent.change(screen.getByLabelText(/Имя и фамилия/i), { target: { value: 'А' } });
         fireEvent.click(submitButton);
-        expect(screen.getByText(/Имя должно содержать минимум 2 символа/i)).toBeInTheDocument();
+        expect(await screen.findByText(/Имя должно содержать минимум 2 символа/i)).toBeInTheDocument();
 
-        fireEvent.change(screen.getByLabelText(/Имя и фамилия/i), {
-            target: { value: 'Николя Хачатрян' },
-        });
-        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), {
-            target: { value: 'wrong-email' },
-        });
+        // Почта не @phystech.edu
+        fireEvent.change(screen.getByLabelText(/Имя и фамилия/i), { target: { value: 'Николя Хачатрян' } });
+        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), { target: { value: 'wrong@mail.ru' } });
         fireEvent.click(submitButton);
-        expect(screen.getByText(/Введите корректный адрес электронной почты/i)).toBeInTheDocument();
+        expect(await screen.findByText(/Используйте физтеховскую почту \(@phystech\.edu\)/i)).toBeInTheDocument();
 
-        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), {
-            target: { value: 'nikolya@phystech.edu' },
-        });
-        fireEvent.change(screen.getByLabelText(/Пароль/i), {
-            target: { value: '123' },
-        });
+        // Короткий пароль
+        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), { target: { value: 'nikola@phystech.edu' } });
+        fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: '123' } });
         fireEvent.click(submitButton);
-        expect(screen.getByText(/Пароль должен быть не короче 6 символов/i)).toBeInTheDocument();
+        expect(await screen.findByText(/Пароль должен быть не короче 6 символов/i)).toBeInTheDocument();
 
-        fireEvent.change(screen.getByLabelText(/Пароль/i), {
-            target: { value: '123456' },
-        });
+        // Корректная регистрация
+        fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'secret123' } });
         fireEvent.click(submitButton);
 
-        expect(screen.getByText('Главная страница каталога')).toBeInTheDocument();
-        expect(localStorage.getItem('campusnode_current_user')).toContain('nikolya@phystech.edu');
+        await waitFor(() => {
+            expect(spyRegister).toHaveBeenCalledWith('Николя Хачатрян', 'nikola@phystech.edu', 'secret123');
+            expect(mockNavigate).toHaveBeenCalledWith('/');
+        });
     });
 
-    it('запрещает повторную регистрацию на уже занятый email', () => {
-        localStorage.setItem(
-            'campusnode_accounts',
-            JSON.stringify([
-                { username: 'Николя', email: 'nikolya@phystech.edu', password: 'password123' },
-            ])
+    it('отображает ошибку сервера при повторной регистрации на уже занятый email', async () => {
+        vi.spyOn(authStorage, 'registerOnServer').mockRejectedValueOnce(
+            new Error('Аккаунт с такой почтой уже зарегистрирован')
         );
 
         render(
@@ -65,15 +73,11 @@ describe('RegisterPage — регистрация нового аккаунта'
             </MemoryRouter>
         );
 
-        fireEvent.change(screen.getByLabelText(/Имя и фамилия/i), { target: { value: 'Другой' } });
-        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), {
-            target: { value: 'nikolya@phystech.edu' },
-        });
-        fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'password123' } });
+        fireEvent.change(screen.getByLabelText(/Имя и фамилия/i), { target: { value: 'Николя' } });
+        fireEvent.change(screen.getByLabelText(/Учебная или личная почта/i), { target: { value: 'nikola@phystech.edu' } });
+        fireEvent.change(screen.getByLabelText(/Пароль/i), { target: { value: 'secret123' } });
         fireEvent.click(screen.getByRole('button', { name: /Зарегистрироваться/i }));
 
-        expect(
-            screen.getByText(/Аккаунт с такой почтой уже зарегистрирован/i)
-        ).toBeInTheDocument();
+        expect(await screen.findByText(/Аккаунт с такой почтой уже зарегистрирован/i)).toBeInTheDocument();
     });
 });

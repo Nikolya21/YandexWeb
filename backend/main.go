@@ -8,6 +8,7 @@ import (
 	"yandexWeb/config"
 	"yandexWeb/handlers"
 	authmw "yandexWeb/middleware"
+	"yandexWeb/repository"
 	"yandexWeb/storage"
 
 	"github.com/go-chi/chi/v5"
@@ -43,8 +44,13 @@ func main() {
 	}
 	log.Println("Успешное подключение к MinIO!")
 
-	authHandler := handlers.NewAuthHandler(pool, cfg.JWTSecret)
-	subjectHandler := handlers.NewSubjectHandler(pool)
+	// Инициализируем слой репозиториев (работа с PostgreSQL)
+	userRepo := repository.NewUserRepository(pool)
+	subjectRepo := repository.NewSubjectRepository(pool)
+
+	// Инициализируем слой HTTP-обработчиков (валидация и бизнес-логика)
+	authHandler := handlers.NewAuthHandler(userRepo, cfg.JWTSecret)
+	subjectHandler := handlers.NewSubjectHandler(subjectRepo)
 	materialHandler := handlers.NewMaterialHandler(pool, fileStorage, cfg.JWTSecret, cfg.TelegramBotToken)
 	botHandler := handlers.NewBotHandler(pool, fileStorage, cfg.TelegramBotUsername, cfg.BotAPISecret)
 
@@ -68,6 +74,7 @@ func main() {
 		r.Get("/materials", materialHandler.GetAll)
 		r.Get("/materials/{id}/download", materialHandler.Download)
 		r.Post("/materials/{id}/feedback/{type}", materialHandler.AddFeedback)
+		r.Get("/leaderboard", authHandler.GetLeaderboard)
 
 		// Защищенные маршруты (требуют JWT-токен)
 		r.Group(func(r chi.Router) {

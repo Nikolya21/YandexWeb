@@ -12,12 +12,13 @@ type LoginRequest struct {
 }
 
 type UserInfo struct {
-	ID       int    `json:"id"`
-	Username string `json:"username"`
-	Email    string `json:"email"`
-	Course   *int   `json:"course"`
-	Faculty  string `json:"faculty"`
-	Bio      string `json:"bio"`
+	ID             int    `json:"id"`
+	Username       string `json:"username"`
+	Email          string `json:"email"`
+	Course         *int   `json:"course"`
+	Faculty        string `json:"faculty"`
+	Bio            string `json:"bio"`
+	TelegramLinked bool   `json:"telegramLinked"`
 }
 
 type AuthResponse struct {
@@ -37,6 +38,7 @@ type ProfileReview struct {
 type ProfileResponse struct {
 	User       UserInfo        `json:"user"`
 	TotalStars int             `json:"totalStars"`
+	Rank       int             `json:"rank"`
 	Reviews    []ProfileReview `json:"reviews"`
 }
 
@@ -45,4 +47,13 @@ type UpdateProfileRequest struct {
 	Course   *int   `json:"course"`
 	Faculty  string `json:"faculty"`
 	Bio      string `json:"bio"`
+}
+
+type LeaderboardEntry struct {
+	Rank       int    `json:"rank"`
+	UserID     int    `json:"userId"`
+	Username   string `json:"username"`
+	Faculty    string `json:"faculty"`
+	Course     *int   `json:"course"`
+	TotalStars int    `json:"totalStars"`
 }

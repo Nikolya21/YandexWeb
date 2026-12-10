@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Sidebar, CurrentUser } from '../components/Sidebar.tsx';
 import { FolderCard } from '../components/FolderCard.tsx';
+import { OnboardingModal } from '../components/OnboardingModal.tsx';
 import { subjectsApi, SubjectFolder } from '../api/subjectsApi.ts';
 import { getCurrentUser, logoutUser } from '../authPage/mainAuthStorage.ts';
 import './css/catalogPage.css';
-import { OnboardingModal } from '../components/OnboardingModal';
-
 
 const DEFAULT_FACULTIES = [
   'ВШПИ',
@@ -27,6 +26,7 @@ export const CatalogPage: React.FC = () => {
 
   const [subjects, setSubjects] = useState<SubjectFolder[]>([]);
   const [isLoadingSubjects, setIsLoadingSubjects] = useState(true);
+  const [subjectsError, setSubjectsError] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
 
   const [selectedFaculty, setSelectedFaculty] = useState<string | null>(null);
@@ -38,29 +38,57 @@ export const CatalogPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [authWarning, setAuthWarning] = useState(false);
 
+  const loadSubjects = useCallback(async () => {
+    setIsLoadingSubjects(true);
+    setSubjectsError(null);
+    try {
+      const list = await subjectsApi.getAll();
+      setSubjects(list);
+    } catch (err) {
+      setSubjectsError((err as Error).message || 'Не удалось загрузить список предметов');
+    } finally {
+      setIsLoadingSubjects(false);
+    }
+  }, []);
+
   useEffect(() => {
     setCurrentUser(getCurrentUser());
-
-    subjectsApi
-        .getAll()
-        .then((list) => setSubjects(list))
-        .catch((err) => console.error('Ошибка загрузки предметов:', err))
-        .finally(() => setIsLoadingSubjects(false));
-  }, []);
+    void loadSubjects();
+  }, [loadSubjects]);
 
   const resetNavigation = () => {
     setSelectedFaculty(null);
     setSelectedCourse(null);
     setIsCreateOpen(false);
+    setError(null);
     setAuthWarning(false);
   };
 
+  const isOwnFacultyAndCourse = Boolean(
+      currentUser &&
+      currentUser.faculty &&
+      currentUser.course &&
+      currentUser.faculty.trim().toLowerCase() === selectedFaculty?.trim().toLowerCase() &&
+      `${currentUser.course} курс` === selectedCourse
+  );
+
   const handlePlusClick = () => {
     setError(null);
+    setSubjectName('');
+    setSubjectGoal('');
+
     if (!currentUser) {
       setAuthWarning(true);
       return;
     }
+
+    if (!isOwnFacultyAndCourse) {
+      setError(
+          `Создавать папки можно только на своём факультете (${currentUser.faculty || 'не указан'}) и курсе (${currentUser.course ? `${currentUser.course} курс` : 'не указан'}).`
+      );
+      return;
+    }
+
     setAuthWarning(false);
     setIsCreateOpen((prev) => !prev);
   };
@@ -132,6 +160,7 @@ export const CatalogPage: React.FC = () => {
                 onComplete={(updatedUser) => setCurrentUser(updatedUser)}
             />
         )}
+
         <Sidebar
             currentUser={currentUser}
             onLogout={handleLogout}
@@ -156,6 +185,7 @@ export const CatalogPage: React.FC = () => {
                           onClick={() => {
                             setSelectedCourse(null);
                             setIsCreateOpen(false);
+                            setError(null);
                             setAuthWarning(false);
                           }}
                       >
@@ -197,6 +227,15 @@ export const CatalogPage: React.FC = () => {
                 <Link to="/login" className="auth-warning-link">
                   Войти в аккаунт →
                 </Link>
+              </div>
+          )}
+
+          {error && !isCreateOpen && (
+              <div
+                  className="auth-warning-box"
+                  style={{ backgroundColor: '#fdecea', borderColor: '#f5c2c7', color: '#842029' }}
+              >
+                <span>⚠️ {error}</span>
               </div>
           )}
 
@@ -287,6 +326,21 @@ export const CatalogPage: React.FC = () => {
               <section>
                 {isLoadingSubjects ? (
                     <div className="empty-state">Загрузка предметов...</div>
+                ) : subjectsError ? (
+                    <div
+                        className="auth-warning-box"
+                        style={{ backgroundColor: '#fdecea', borderColor: '#f5c2c7', color: '#842029' }}
+                    >
+                      <span>⚠️ {subjectsError}</span>
+                      <button
+                          type="button"
+                          onClick={() => void loadSubjects()}
+                          className="auth-warning-link"
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#842029' }}
+                      >
+                        Повторить →
+                      </button>
+                    </div>
                 ) : currentCourseSubjects.length === 0 ? (
                     <div className="empty-state">
                       На этом курсе пока нет созданных предметов. Нажмите на кнопку <strong>+</strong> справа, чтобы добавить первый!

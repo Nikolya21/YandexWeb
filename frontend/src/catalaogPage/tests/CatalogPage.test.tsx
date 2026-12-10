@@ -1,78 +1,61 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { CatalogPage } from '../CatalogPage.tsx';
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { CatalogPage } from '../CatalogPage';
+import { subjectsApi } from '../../api/subjectsApi';
+import * as authStorage from '../../authPage/mainAuthStorage';
 
-describe('CatalogPage — навигация, валидация, дубликаты и права пользователя', () => {
+describe('CatalogPage — работа с серверным API предметов', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     localStorage.clear();
   });
 
-  it('не дает неавторизованному гостю открыть форму создания предмета по кнопке "+"', () => {
+  it('отображает состояния загрузки, ошибки API и пустого списка', async () => {
+    const spyGetAll = vi
+        .spyOn(subjectsApi, 'getAll')
+        .mockRejectedValueOnce(new Error('Ошибка сети'))
+        .mockResolvedValueOnce([]);
+
     render(
         <MemoryRouter>
           <CatalogPage />
         </MemoryRouter>
     );
 
-    // Переходим в ВШПИ -> 1 курс
+    // Переходим ВШПИ -> 2 курс
     fireEvent.click(screen.getByText('ВШПИ'));
-    fireEvent.click(screen.getByText('1 курс'));
-
-    // Нажимаем "+" без авторизации
-    fireEvent.click(screen.getByTitle('Добавить предмет'));
-
-    expect(
-        screen.getByText(/Создавать папки предметов могут только зарегистрированные пользователи/i)
-    ).toBeInTheDocument();
-  });
-
-  it('проверяет валидацию пустых полей при создании предмета и позволяет автору удалить предмет', () => {
-    localStorage.setItem(
-        'campusnode_current_user',
-        JSON.stringify({ username: 'Николя', email: 'nikolya@phystech.edu' })
-    );
-
-    render(
-        <MemoryRouter>
-          <CatalogPage />
-        </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByText('ФПМИ'));
     fireEvent.click(screen.getByText('2 курс'));
 
-    fireEvent.click(screen.getByTitle('Добавить предмет'));
+    // Видим ошибку и нажимаем «Повторить»
+    expect(await screen.findByText(/Ошибка сети/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Повторить/i));
 
-    const submitBtn = screen.getByRole('button', { name: /Создать папку предмета/i });
-
-    fireEvent.click(submitBtn);
-    expect(screen.getByText(/Укажите название предмета/i)).toBeInTheDocument();
-
-    // 2. Вводим название, но оставляем пустой цель
-    fireEvent.change(screen.getByLabelText(/Какой предмет/i), {
-      target: { value: 'Теория вероятностей' },
-    });
-    fireEvent.click(submitBtn);
-    expect(screen.getByText(/Укажите цель или предпочтения для этого предмета/i)).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/С какой целью/i), {
-      target: { value: 'Решение задач из задания' },
-    });
-    fireEvent.click(submitBtn);
-
-    expect(screen.getByText('Теория вероятностей')).toBeInTheDocument();
-
-    // 4. Удаляем созданный предмет по крестику
-    fireEvent.click(screen.getByTitle('Удалить предмет'));
-    expect(screen.queryByText('Теория вероятностей')).not.toBeInTheDocument();
+    // После повтора видим пустое состояние
+    expect(await screen.findByText(/пока нет созданных предметов/i)).toBeInTheDocument();
+    expect(spyGetAll).toHaveBeenCalledTimes(2);
   });
 
-  it('не позволяет пользователю создать два одинаковых предмета на одном курсе', () => {
-    localStorage.setItem(
-        'campusnode_current_user',
-        JSON.stringify({ username: 'Николя', email: 'author@phystech.edu' })
-    );
+  it('разрешает создавать папку только на своём факультете и курсе', async () => {
+    authStorage.saveCurrentUser({
+      id: 1,
+      username: 'Николай',
+      email: 'nik@phystech.edu',
+      faculty: 'ВШПИ',
+      course: 2,
+    });
+
+    vi.spyOn(subjectsApi, 'getAll').mockResolvedValue([]);
+    const spyCreate = vi.spyOn(subjectsApi, 'create').mockResolvedValue({
+      id: 'subj-uuid-1',
+      faculty: 'ВШПИ',
+      course: '2 курс',
+      name: 'Алгоритмы',
+      goal: 'Подготовка к экзамену',
+      authorName: 'Николай',
+      authorEmail: 'nik@phystech.edu',
+    });
 
     render(
         <MemoryRouter>
@@ -80,69 +63,25 @@ describe('CatalogPage — навигация, валидация, дублика
         </MemoryRouter>
     );
 
-    // Переходим: ВШПИ -> 1 курс
+    // Открываем свой факультет и курс (ВШПИ -> 2 курс)
     fireEvent.click(screen.getByText('ВШПИ'));
-    fireEvent.click(screen.getByText('1 курс'));
+    fireEvent.click(screen.getByText('2 курс'));
 
-    // Создаем первый предмет
+    await screen.findByText(/пока нет созданных предметов/i);
     fireEvent.click(screen.getByTitle('Добавить предмет'));
-    fireEvent.change(screen.getByLabelText(/Какой предмет/i), {
-      target: { value: 'Математический анализ' },
-    });
-    fireEvent.change(screen.getByLabelText(/С какой целью/i), {
-      target: { value: 'Подготовка к экзамену' },
-    });
+
+    fireEvent.change(screen.getByLabelText(/Какой предмет/i), { target: { value: 'Алгоритмы' } });
+    fireEvent.change(screen.getByLabelText(/С какой целью/i), { target: { value: 'Подготовка к экзамену' } });
     fireEvent.click(screen.getByRole('button', { name: /Создать папку предмета/i }));
 
-    expect(screen.getByText('Математический анализ')).toBeInTheDocument();
-
-    // Пытаемся создать дубликат в другом регистре
-    fireEvent.click(screen.getByTitle('Добавить предмет'));
-    fireEvent.change(screen.getByLabelText(/Какой предмет/i), {
-      target: { value: 'математический анализ' },
+    await waitFor(() => {
+      expect(spyCreate).toHaveBeenCalledWith({
+        faculty: 'ВШПИ',
+        course: '2 курс',
+        name: 'Алгоритмы',
+        goal: 'Подготовка к экзамену',
+      });
+      expect(screen.getByText('Алгоритмы')).toBeInTheDocument();
     });
-    fireEvent.change(screen.getByLabelText(/С какой целью/i), {
-      target: { value: 'Другая цель' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Создать папку предмета/i }));
-
-    expect(
-        screen.getByText(/Папка «математический анализ» уже существует на этом курсе/i)
-    ).toBeInTheDocument();
-  });
-
-  it('корректно работает с хлебными крошками, очищает битый JSON и выполняет выход из аккаунта', () => {
-    localStorage.setItem('campusnode_subjects', 'broken-json');
-    localStorage.setItem(
-        'campusnode_current_user',
-        JSON.stringify({ username: 'Николя', email: 'nikolya@phystech.edu' })
-    );
-
-    render(
-        <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route path="/" element={<CatalogPage />} />
-            <Route path="/login" element={<div>Страница входа</div>} />
-          </Routes>
-        </MemoryRouter>
-    );
-
-    // Проваливаемся в ЛФИ -> 3 курс
-    fireEvent.click(screen.getByText('ЛФИ'));
-    fireEvent.click(screen.getByText('3 курс'));
-    expect(screen.getByText('ЛФИ · 3 курс')).toBeInTheDocument();
-
-    // Возвращаемся на уровень курсов через хлебную крошку "ЛФИ"
-    fireEvent.click(screen.getByRole('button', { name: 'ЛФИ' }));
-    expect(screen.getByText('ЛФИ — Выберите курс')).toBeInTheDocument();
-
-    // Возвращаемся в корень через кнопку в сайдбаре "Все факультеты"
-    fireEvent.click(screen.getByRole('button', { name: /Все факультеты/i }));
-    expect(screen.getByText('Выберите факультет')).toBeInTheDocument();
-
-    // Нажимаем "Выйти"
-    fireEvent.click(screen.getByRole('button', { name: /Выйти/i }));
-    expect(localStorage.getItem('campusnode_current_user')).toBeNull();
-    expect(screen.getByText('Страница входа')).toBeInTheDocument();
   });
 });
