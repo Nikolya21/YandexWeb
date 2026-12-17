@@ -1,7 +1,7 @@
 {
   "scripts": {
     "dev": "../node_modules/.bin/vite",
-    "build": "../node_modules/.bin/tsc && vite build",
+    "build": "tsc && vite build",
     "test": "../node_modules/.bin/vitest run"
   },
   "dependencies": {
